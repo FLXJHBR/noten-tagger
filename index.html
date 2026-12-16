@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noten-Tagger</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#eef1f3; --panel:#ffffff; --ink:#17212b; --soft:#586673; --line:#d3dae0;
+  --accent:#0f6250; --on-accent:#ffffff; --tint:#dcefe9; --danger:#a82a2a;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#12181d; --panel:#1b2329; --ink:#e8edf0; --soft:#9aa8b3; --line:#33404a;
+  --accent:#5cc4a8; --on-accent:#08251d; --tint:#1d3b34; --danger:#ff8f8f;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:1.15rem;margin:0}
+h2{font-size:1rem;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.5rem .8rem;cursor:pointer;min-height:42px}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+button.small{min-height:34px;padding:.25rem .6rem;font-size:.875rem}
+button.danger{color:var(--danger)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input,select{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.5rem .65rem;min-height:42px;min-width:0}
+header{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.7rem 1rem;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{margin-right:auto}
+main{display:grid;grid-template-columns:230px minmax(0,1fr) minmax(330px,410px);height:calc(100vh - 67px)}
+main>section{overflow:auto;padding:1rem;min-width:0}
+#listPane{border-right:1px solid var(--line)}
+#formPane{border-left:1px solid var(--line);background:var(--panel)}
+#list{list-style:none;margin:.7rem 0 0;padding:0}
+#list button{width:100%;text-align:left;background:none;border-color:transparent;margin-bottom:2px;overflow-wrap:anywhere}
+#list button[aria-current=true]{background:var(--tint);border-color:var(--accent)}
+#list small{display:block;color:var(--soft)}
+.bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.bar .grow{flex:1}
+#canvasBox{margin-top:.8rem}
+#canvasBox canvas{display:block;margin:0 auto;max-width:100%;background:#fff;border:1px solid var(--line)}
+.cat{border-top:1px solid var(--line);padding:.85rem 0}
+.cat .bar{margin-bottom:.5rem}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem}
+.chip{border-radius:99px;min-height:40px;padding:.35rem .9rem}
+.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.add{border-radius:99px;width:8.5rem;min-height:40px;border-style:dashed}
+.next{margin-top:.55rem}
+.note{color:var(--soft);font-size:.875rem;margin:.4rem 0}
+.pending{background:var(--tint);border-radius:8px;padding:.3rem .6rem;font-size:.875rem;margin-top:.5rem;display:flex;align-items:center;gap:.5rem}
+.pending span{flex:1}
+label.field{display:block;font-weight:600;margin-bottom:.8rem}
+label.field input{display:block;width:100%;margin-top:.3rem;font-weight:400}
+#empty{max-width:34rem;margin:12vh auto;text-align:center}
+#toast{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:.5rem .6rem .5rem 1rem;border-radius:10px;display:flex;align-items:center;gap:.8rem;max-width:92vw;z-index:5}
+#toast button{background:none;color:inherit;border-color:currentColor}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);max-width:30rem;width:92vw;padding:1.2rem}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+dialog form,dialog .stack{display:grid;gap:.8rem;margin-top:.8rem}
+#dlgExport{max-width:40rem}
+.opt{display:grid;grid-template-columns:auto 1fr;gap:.2rem .7rem;border:1px solid var(--line);border-radius:10px;padding:.75rem .9rem;cursor:pointer}
+.opt:has(input:checked){border-color:var(--accent);background:var(--tint)}
+.opt:has(input:disabled){cursor:default;color:var(--soft)}
+.opt input{min-height:0;margin:.25rem 0 0;accent-color:var(--accent)}
+.opt b,.opt span{grid-column:2}
+.opt b{grid-row:1}
+.opt span{font-size:.9rem}
+#expPreview{max-height:11rem;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;font-size:.875rem;overflow-wrap:anywhere}
+#expPreview p{margin:.15rem 0}
+#expNames label{margin-right:.9rem;white-space:nowrap}
+#expNames input{min-height:0}
+body.drag{outline:4px dashed var(--accent);outline-offset:-8px}
+@media (max-width:1000px){
+  main{grid-template-columns:minmax(0,1fr) minmax(320px,44%);height:auto}
+  main>section{overflow:visible}
+  #listPane{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--line)}
+  #list{display:flex;overflow-x:auto;gap:.3rem}
+  #list li{flex:0 0 11rem}
+}
+@media (max-width:680px){main{display:block}#formPane{border-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Noten-Tagger</h1>
+  <button id="btnSettings">Attribute sichern</button>
+  <button id="btnDir" data-dir>Ordner öffnen</button>
+  <button id="btnAdd">Scans hinzufügen</button>
+  <button id="btnExport" class="primary" disabled>Exportieren</button>
+  <input id="file" type="file" accept="application/pdf,image/*" multiple hidden>
+  <input id="jsonFile" type="file" accept="application/json,.json" hidden>
+</header>
+
+<div id="empty">
+  <h2>Noch keine Scans geladen</h2>
+  <p>Wähle PDFs oder Fotos aus oder zieh sie in dieses Fenster. Die Dateien bleiben auf deinem Gerät.</p>
+  <button class="primary" id="btnAdd2">Scans auswählen</button>
+  <button id="btnDir2" data-dir>Ordner öffnen</button>
+  <p class="note" data-dir>Mit „Ordner öffnen“ kann die Website die Originaldateien später direkt umbenennen.</p>
+</div>
+
+<main id="app" hidden>
+  <section id="listPane" aria-label="Stücke">
+    <div class="bar"><h2 id="count" class="grow"></h2></div>
+    <ul id="list"></ul>
+  </section>
+  <section aria-label="Vorschau">
+    <div class="bar">
+      <button id="pgPrev" class="small">Seite zurück</button>
+      <span id="pgInfo"></span>
+      <button id="pgNext" class="small">Seite vor</button>
+      <span class="grow"></span>
+      <button id="btnSplit" class="small">Neues Stück ab dieser Seite</button>
+      <button id="btnRemove" class="small danger">Entfernen</button>
+    </div>
+    <p id="pvError" class="note" role="alert" hidden></p>
+    <div id="canvasBox"><canvas id="canvas"></canvas></div>
+  </section>
+  <section id="formPane" aria-label="Angaben zum Stück">
+    <label class="field">Titel
+      <input id="title" autocomplete="off" enterkeyhint="next">
+    </label>
+    <p class="note" id="origName" style="margin-top:-.4rem"></p>
+    <div class="bar">
+      <button id="btnBack">Zurück</button>
+      <button id="btnDone" class="primary grow">Fertig, nächstes Stück</button>
+    </div>
+    <div class="bar" style="margin:1rem 0 .6rem">
+      <label class="grow">Übertragen auf die nächsten
+        <input id="n" type="number" min="1" max="999" style="width:4.8rem"> Scans</label>
+      <button id="btnEdit" class="small" aria-pressed="false">Bearbeiten</button>
+    </div>
+    <div id="cats"></div>
+    <button id="btnNewCat">Neue Kategorie</button>
+  </section>
+</main>
+
+<div id="toast" role="status" hidden><span></span><button class="small">Rückgängig</button></div>
+
+<dialog id="dlgCat">
+  <h2>Neue Kategorie</h2>
+  <form method="dialog">
+    <label class="field" style="margin:0">Name <input id="catName" required maxlength="40" placeholder="z. B. Anlass"></label>
+    <label>Feld in MobileSheets<br><select id="catField" style="width:100%;margin-top:.3rem"></select></label>
+    <label><input id="catMulti" type="checkbox" style="min-height:0"> Mehrere Werte pro Stück erlauben</label>
+    <div class="bar"><button value="ok" class="primary">Anlegen</button><button type="button" data-close>Abbrechen</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgExport">
+  <h2 id="expHead"></h2>
+  <div class="stack">
+    <label class="opt"><input type="radio" name="exp" value="rename"><b>Originaldateien umbenennen</b>
+      <span>Die Scans in deinem Ordner bekommen den eingetippten Titel als Dateinamen. Es wird nichts heruntergeladen.</span>
+      <span id="renameHint"></span></label>
+    <label class="opt"><input type="radio" name="exp" value="single"><b>Umbenannte Kopien herunterladen</b>
+      <span>Für jedes Stück eine eigene PDF mit richtigem Namen, sortiert in Ordner je Kapelle. Die Originale bleiben, wie sie sind. Genre, Komponist usw. gehen nicht mit.</span></label>
+    <label class="opt"><input type="radio" name="exp" value="csv"><b>Paket für MobileSheets herunterladen</b>
+      <span>Alle Stücke in einer großen PDF, dazu eine Liste (CSV) mit Titel, Kapelle, Genre, Komponist usw. MobileSheets macht daraus wieder einzelne Stücke mit allen Angaben.</span></label>
+    <div id="expNames"><b>Zusätzlich in den Dateinamen:</b><br><span></span></div>
+    <div><b id="expPrevHead"></b><div id="expPreview" tabindex="0"></div></div>
+    <p id="expState" class="note" role="status"></p>
+    <div class="bar"><button id="expGo" class="primary"></button><button data-close>Schließen</button><span class="grow"></span><button id="expClear" class="danger small">Alle Scans aus der Liste entfernen</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlgSet">
+  <h2>Attribute sichern</h2>
+  <p>Deine Kapellen und anderen Attribute liegen im Speicher dieses Browsers. Mit einer Sicherungsdatei überstehen sie das Löschen der Browserdaten und lassen sich auf andere Geräte übertragen.</p>
+  <div class="bar"><button id="setSave" class="primary">Sicherung speichern</button><button id="setLoad">Sicherung laden</button><button data-close>Schließen</button></div>
+</dialog>
+
+<script>
+"use strict";
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/";
+const PDFLIB = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js";
+
+// Feldnamen laut CSV-Tabelle im MobileSheets-Handbuch (iOS)
+const FIELDS = {collections:"Sammlung", composers:"Komponist", artists:"Künstler", genres:"Genre",
+  customgroups:"Eigene Gruppe", setlists:"Setlist", albums:"Album", sourcetypes:"Quelle", keys:"Tonart", years:"Jahr"};
+
+const DEFAULT_CATS = [
+  {id:"kapelle", name:"Kapelle", field:"collections", multi:false, values:["Kapelle X","Kapelle Y"]},
+  {id:"genre", name:"Genre", field:"genres", multi:false, values:["Polka","Marsch","Walzer","Konzertstück","Kirchenmusik"]},
+  {id:"stimme", name:"Stimme", field:"customgroups", multi:true, values:["1. Stimme","2. Stimme"]},
+  {id:"komponist", name:"Komponist", field:"composers", multi:true, values:[]}
+];
+
+const $ = id => document.getElementById(id);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+function h(tag, props={}, ...kids){
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(props)) k in e ? e[k]=v : e.setAttribute(k,v);
+  e.append(...kids); return e;
+}
+
+/* ---------- Speicher ---------- */
+let S = {cats:structuredClone(DEFAULT_CATS), items:[], pending:{}, cur:null, n:5, nameCats:[]};
+function validCats(c){
+  return Array.isArray(c) && c.length>0 && c.every(x => x && typeof x.id==="string" && typeof x.name==="string"
+    && FIELDS[x.field] && Array.isArray(x.values) && x.values.every(v=>typeof v==="string"));
+}
+try{
+  const raw = JSON.parse(localStorage.getItem("noten-tagger"));
+  if (raw && validCats(raw.cats)) S = {...S, ...raw};
+}catch{}
+function save(){
+  try{ localStorage.setItem("noten-tagger", JSON.stringify(S)); }
+  catch{ toast("Speichern im Browser nicht möglich. Änderungen gehen beim Schließen verloren."); }
+}
+
+const mem = new Map();
+const dbp = new Promise(res => {
+  try{
+    const r = indexedDB.open("noten-tagger",1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => res(null);
+  }catch{ res(null); }
+});
+async function store(mode, fn){
+  const db = await dbp; if (!db) return undefined;
+  return new Promise((res,rej) => {
+    const t = db.transaction("files",mode), r = fn(t.objectStore("files"));
+    t.oncomplete = () => res(r.result);
+    t.onerror = t.onabort = () => rej(t.error);
+  });
+}
+async function putFile(id, buf){
+  try{ if (!await dbp) throw 0; await store("readwrite", s=>s.put(buf,id)); }
+  catch{ mem.set(id,buf); }
+}
+async function getFile(id){
+  const b = mem.get(id) || await store("readonly", s=>s.get(id));
+  if (!b) throw new Error("Datei nicht mehr im Browser-Speicher vorhanden.");
+  return b;
+}
+async function cleanFiles(){
+  const used = new Set(S.items.flatMap(i=>[i.fileId,i.dirId]));
+  for (const k of mem.keys()) if (!used.has(k)) mem.delete(k);
+  const keys = await store("readonly", s=>s.getAllKeys()) || [];
+  for (const k of keys) if (!used.has(k)) await store("readwrite", s=>s.delete(k));
+}
+
+/* ---------- Bibliotheken ---------- */
+let _js, _lib;
+function pdfjs(){
+  return _js ??= import(PDFJS+"pdf.min.mjs").then(m => {
+    m.GlobalWorkerOptions.workerSrc = PDFJS+"pdf.worker.min.mjs"; return m;
+  }).catch(e => { _js = null; throw new Error("PDF-Anzeige konnte nicht geladen werden. Bist du online?"); });
+}
+function pdflib(){
+  return _lib ??= new Promise((res,rej) => {
+    const s = h("script",{src:PDFLIB});
+    s.onload = () => res(window.PDFLib);
+    s.onerror = () => { _lib = null; rej(new Error("PDF-Werkzeug konnte nicht geladen werden. Bist du online?")); };
+    document.head.append(s);
+  });
+}
+
+/* ---------- Meldungen ---------- */
+let toastT, undoState;
+function toast(msg, undo){
+  undoState = undo;
+  $("toast").firstElementChild.textContent = msg;
+  $("toast").lastElementChild.hidden = !undo;
+  $("toast").hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(()=>$("toast").hidden=true, 8000);
+}
+$("toast").lastElementChild.onclick = () => {
+  S = JSON.parse(undoState); $("toast").hidden = true; save(); render(); preview();
+};
+
+/* ---------- Scans hinzufügen ---------- */
+async function imageToPdf(file){
+  const {PDFDocument} = await pdflib();
+  const bmp = await createImageBitmap(file);          // beachtet die Drehung von Handyfotos
+  const c = h("canvas",{width:bmp.width,height:bmp.height});
+  c.getContext("2d").drawImage(bmp,0,0);
+  const blob = await new Promise(r=>c.toBlob(r,"image/jpeg",.92));
+  const doc = await PDFDocument.create();
+  const img = await doc.embedJpg(await blob.arrayBuffer());
+  const k = 842/Math.max(img.width,img.height), w = img.width*k, hh = img.height*k;
+  doc.addPage([w,hh]).drawImage(img,{x:0,y:0,width:w,height:hh});
+  return (await doc.save()).slice().buffer;
+}
+async function addFiles(files, dirId=null){
+  files = [...files].sort((a,b)=>a.name.localeCompare(b.name,"de",{numeric:true}));
+  if (!files.length) return;
+  const bad = []; let added = 0;
+  for (const f of files){
+    toast(`Lade ${f.name} …`);
+    try{
+      const isPdf = f.type==="application/pdf" || /\.pdf$/i.test(f.name);
+      const buf = isPdf ? await f.arrayBuffer() : await imageToPdf(f);
+      const task = (await pdfjs()).getDocument({data:buf.slice(0)});
+      const pages = (await task.promise).numPages;
+      task.destroy();
+      const it = {id:uid(), fileId:uid(), dirId, name:f.name, from:1, to:pages, tags:{}, done:false,
+        title:f.name.replace(/\.[^.]+$/,"").replace(/_+/g," ").trim()};
+      for (const [c,p] of Object.entries(S.pending)){
+        it.tags[c] = [...p.values];
+        if (p.left>0 && --p.left===0) delete S.pending[c];
+      }
+      await putFile(it.fileId, buf);
+      S.items.push(it); added++;
+      S.cur ??= it.id;
+      save();
+    }catch(e){ console.error(e); bad.push(`${f.name} (${e.message||"nicht lesbar"})`); }
+  }
+  navigator.storage?.persist?.();
+  render(); preview();
+  toast(bad.length ? `Nicht geladen: ${bad.join(", ")}` : `${added} ${added===1?"Scan":"Scans"} hinzugefügt`);
+}
+
+// Ordnerzugriff: nur so darf eine Website Originaldateien umbenennen (Chrome/Edge)
+const canDir = "showDirectoryPicker" in window;
+document.querySelectorAll("[data-dir]").forEach(e=>e.hidden=!canDir);
+async function openDir(){
+  let dir;
+  try{ dir = await showDirectoryPicker({id:"noten",mode:"readwrite"}); }
+  catch(e){ if (e.name!=="AbortError") toast("Ordner konnte nicht geöffnet werden: "+e.message); return; }
+  try{
+    let dirId = null;
+    for (const id of new Set(S.items.map(i=>i.dirId).filter(Boolean)))
+      if (await (await getFile(id)).isSameEntry(dir)) dirId = id;
+    const known = new Set(dirId ? S.items.filter(i=>i.dirId===dirId).map(i=>i.name) : []);
+    if (!dirId){ dirId = uid(); await putFile(dirId,dir); }
+    const files = [];
+    for await (const f of dir.values())
+      if (f.kind==="file" && !f.name.startsWith(".") && /\.(pdf|jpe?g|png|webp)$/i.test(f.name) && !known.has(f.name)) files.push(await f.getFile());
+    if (!files.length) return toast("In diesem Ordner sind keine neuen PDFs oder Bilder.");
+    await addFiles(files,dirId);
+  }catch(e){ console.error(e); toast("Ordner konnte nicht gelesen werden: "+e.message); }
+}
+$("btnDir").onclick = $("btnDir2").onclick = openDir;
+
+/* ---------- Vorschau ---------- */
+const cur = () => S.items.find(i=>i.id===S.cur);
+let page = 1, shown = null, doc = null, docTask = null, docId = null, run = 0;
+async function preview(){
+  const it = cur(); if (!it) return;
+  if (shown!==it.id){ shown = it.id; page = it.from; }
+  page = Math.min(Math.max(page,it.from),it.to);
+  $("pgInfo").textContent = `${page-it.from+1} / ${it.to-it.from+1}`;
+  $("pgPrev").disabled = page<=it.from;
+  $("pgNext").disabled = page>=it.to;
+  $("btnSplit").disabled = page<=it.from;
+  const my = ++run;
+  try{
+    if (docId!==it.fileId){
+      const data = (await getFile(it.fileId)).slice(0), lib = await pdfjs();
+      if (my!==run) return;
+      docTask?.destroy(); docId = null;
+      const task = docTask = lib.getDocument({data});
+      const d = await task.promise;
+      if (my!==run) return;
+      doc = d; docId = it.fileId;
+    }
+    const p = await doc.getPage(page);
+    const base = p.getViewport({scale:1});
+    const width = Math.min($("canvasBox").clientWidth||600, 900);
+    const vp = p.getViewport({scale:width/base.width*Math.min(devicePixelRatio||1,2)});
+    const c = h("canvas",{width:Math.floor(vp.width),height:Math.floor(vp.height)});
+    await p.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+    if (my!==run) return;
+    c.style.width = width+"px";
+    $("canvasBox").replaceChildren(c);
+    $("pvError").hidden = true;
+  }catch(e){
+    if (my!==run) return;
+    $("pvError").textContent = "Vorschau nicht möglich: "+e.message; $("pvError").hidden = false;
+    $("canvasBox").replaceChildren();
+  }
+}
+$("pgPrev").onclick = () => { page--; preview(); };
+$("pgNext").onclick = () => { page++; preview(); };
+
+/* ---------- Oberfläche ---------- */
+let editing = false;
+function render(){
+  const any = S.items.length>0;
+  if (any && !cur()) S.cur = S.items[0].id;
+  $("empty").hidden = any; $("app").hidden = !any; $("btnExport").disabled = !any;
+  if (!any) return;
+  renderList(); renderCats();
+  $("title").value = cur().title;
+  $("origName").textContent = "Datei: "+cur().name;
+  $("n").value = S.n;
+  $("btnBack").disabled = S.items[0].id===S.cur;
+}
+function renderList(){
+  $("count").textContent = `${S.items.filter(i=>i.done).length} von ${S.items.length} fertig`;
+  $("list").replaceChildren(...S.items.map(it => h("li",{}, h("button",{
+      "aria-current":String(it.id===S.cur), onclick:()=>go(it.id)},
+    (it.done?"✓ ":"")+(it.title||"Ohne Titel"),
+    h("small",{}, S.cats.flatMap(c=>it.tags[c.id]||[]).join(", ") || "Keine Attribute")))));
+}
+function go(id){
+  S.cur = id; save(); render(); preview();
+  $("list").querySelector("[aria-current=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});
+}
+function toggle(c,v){
+  const t = cur().tags, has = (t[c.id]||[]).includes(v);
+  t[c.id] = has ? t[c.id].filter(x=>x!==v) : c.multi ? [...(t[c.id]||[]),v] : [v];
+  save(); renderList(); renderCats();
+}
+function addValue(c,v){
+  v = v.trim(); if (!v) return;
+  const old = c.values.find(x=>x.toLowerCase()===v.toLowerCase());
+  if (!old) c.values.push(v);
+  if (!(cur().tags[c.id]||[]).includes(old||v)) toggle(c,old||v); else renderCats();
+  $("cats").querySelector(`[data-add="${CSS.escape(c.id)}"]`)?.focus();
+}
+// n = Anzahl, -1 = alle folgenden. Was über geladene Scans hinausgeht, wird für neue vorgemerkt.
+function carry(c,n){
+  const before = JSON.stringify(S);
+  const vals = cur().tags[c.id]||[], i = S.items.indexOf(cur());
+  const next = S.items.slice(i+1, n<0 ? undefined : i+1+n);
+  next.forEach(it => it.tags[c.id] = [...vals]);
+  const left = n<0 ? -1 : n-next.length;
+  if (left!==0) S.pending[c.id] = {values:[...vals],left}; else delete S.pending[c.id];
+  save(); renderList(); renderCats();
+  toast(`${c.name} „${vals.join(", ")}“ auf ${next.length} geladene Scans übertragen`
+    + (left<0 ? ", gilt auch für neue" : left ? `, für ${left} weitere vorgemerkt` : ""), before);
+}
+function renameValue(c,v){
+  const neu = prompt("Neuer Name:",v)?.trim();
+  if (!neu || neu===v) return;
+  if (c.values.includes(neu)) return toast(`„${neu}“ gibt es schon.`);
+  const f = a => a.map(x=>x===v?neu:x);
+  c.values = f(c.values);
+  S.items.forEach(i=>{ if (i.tags[c.id]) i.tags[c.id]=f(i.tags[c.id]); });
+  if (S.pending[c.id]) S.pending[c.id].values = f(S.pending[c.id].values);
+  save(); render();
+}
+function deleteValue(c,v){
+  const before = JSON.stringify(S), f = a => a.filter(x=>x!==v);
+  c.values = f(c.values);
+  S.items.forEach(i=>{ if (i.tags[c.id]) i.tags[c.id]=f(i.tags[c.id]); });
+  if (S.pending[c.id] && !(S.pending[c.id].values = f(S.pending[c.id].values)).length) delete S.pending[c.id];
+  save(); render(); toast(`„${v}“ gelöscht`,before);
+}
+function deleteCat(c){
+  if (S.cats.length===1) return toast("Eine Kategorie muss bleiben.");
+  const before = JSON.stringify(S);
+  S.cats = S.cats.filter(x=>x!==c);
+  S.items.forEach(i=>delete i.tags[c.id]); delete S.pending[c.id];
+  save(); render(); toast(`Kategorie „${c.name}“ gelöscht`,before);
+}
+function renderCats(){
+  const it = cur();
+  $("cats").replaceChildren(...S.cats.map(c => {
+    const sel = it.tags[c.id]||[], p = S.pending[c.id];
+    const box = h("div",{className:"cat"},
+      h("div",{className:"bar"}, h("h2",{className:"grow"},c.name),
+        ...(editing ? [h("button",{className:"small danger",onclick:()=>deleteCat(c)},"Kategorie löschen")] : [])),
+      h("div",{className:"chips"},
+        ...c.values.flatMap(v => editing
+          ? [h("button",{className:"chip",title:"Umbenennen",onclick:()=>renameValue(c,v)},v),
+             h("button",{className:"chip danger","aria-label":`${v} löschen`,onclick:()=>deleteValue(c,v)},"✕")]
+          : [h("button",{className:"chip","aria-pressed":String(sel.includes(v)),onclick:()=>toggle(c,v)},v)]),
+        h("input",{className:"add",placeholder:"+ neu","aria-label":`Neuer Wert für ${c.name}`,"data-add":c.id,
+          onkeydown:e=>{ if (e.key==="Enter"&&!e.isComposing) addValue(c,e.target.value); },
+          onchange:e=>{ if (e.target.isConnected) addValue(c,e.target.value); }})));
+    if (sel.length && !editing) box.append(h("div",{className:"bar next"},
+      h("button",{className:"small",onclick:()=>carry(c,S.n)},`Auch für die nächsten ${S.n}`),
+      h("button",{className:"small",onclick:()=>carry(c,-1)},"Für alle folgenden")));
+    if (p) box.append(h("div",{className:"pending"},
+      h("span",{},`Vorgemerkt: ${p.values.join(", ")} für ${p.left<0?"alle neuen Scans":p.left===1?"den nächsten neuen Scan":`die nächsten ${p.left} neuen Scans`}`),
+      h("button",{className:"small",onclick:()=>{delete S.pending[c.id];save();renderCats();}},"Aufheben")));
+    return box;
+  }));
+}
+
+$("title").oninput = e => { cur().title = e.target.value; save(); renderList(); };
+$("title").onkeydown = e => { if (e.key==="Enter"&&!e.isComposing) $("btnDone").click(); };
+$("btnDone").onclick = () => {
+  const i = S.items.indexOf(cur());
+  if (!cur().title.trim()){ toast("Bitte erst einen Titel eingeben."); $("title").focus(); return; }
+  cur().done = true;
+  const nx = S.items[i+1] || S.items.find(x=>!x.done);
+  if (nx){ go(nx.id); $("title").focus(); $("title").select(); }
+  else { save(); render(); toast("Alle Stücke sind fertig. Du kannst jetzt exportieren."); }
+};
+$("btnBack").onclick = () => { const i = S.items.indexOf(cur()); if (i>0) go(S.items[i-1].id); };
+$("n").oninput = e => { const v = Math.floor(+e.target.value); if (v>0&&v<1000){ S.n = v; save(); renderCats(); } };
+$("btnEdit").onclick = e => {
+  editing = !editing; e.target.textContent = editing?"Bearbeiten beenden":"Bearbeiten";
+  e.target.setAttribute("aria-pressed",editing); renderCats();
+};
+$("btnSplit").onclick = () => {
+  const before = JSON.stringify(S), it = cur(), i = S.items.indexOf(it);
+  const neu = {...structuredClone(it), id:uid(), from:page, title:"", done:false};
+  it.to = page-1; S.items.splice(i+1,0,neu);
+  go(neu.id); $("title").focus(); toast("Stück geteilt. Gib den Titel des neuen Stücks ein.",before);
+};
+$("btnRemove").onclick = () => {
+  const before = JSON.stringify(S), i = S.items.indexOf(cur());
+  const [x] = S.items.splice(i,1);
+  S.cur = (S.items[i]||S.items[i-1])?.id ?? null;
+  save(); render(); preview(); toast(`„${x.title||x.name}“ entfernt`,before);
+};
+
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+$("catField").append(...Object.entries(FIELDS).map(([k,v])=>h("option",{value:k},v)));
+$("btnNewCat").onclick = () => { $("catName").value=""; $("catField").value="customgroups"; $("catMulti").checked=false; $("dlgCat").returnValue=""; $("dlgCat").showModal(); };
+$("dlgCat").onclose = () => {
+  const name = $("catName").value.trim();
+  if ($("dlgCat").returnValue!=="ok" || !name) return;
+  S.cats.push({id:uid(),name,field:$("catField").value,multi:$("catMulti").checked,values:[]});
+  save(); renderCats(); $("cats").lastElementChild.querySelector(".add").focus();
+};
+
+$("btnAdd").onclick = $("btnAdd2").onclick = () => $("file").click();
+$("file").onchange = async e => { const f = [...e.target.files]; e.target.value=""; await addFiles(f); };
+addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("drag"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("drag"); });
+addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("drag"); addFiles(e.dataTransfer.files); });
+
+/* ---------- Attribute sichern ---------- */
+$("btnSettings").onclick = () => $("dlgSet").showModal();
+$("setSave").onclick = () => download(new Blob([JSON.stringify({cats:S.cats},null,2)],{type:"application/json"}),"noten-attribute.json");
+$("setLoad").onclick = () => $("jsonFile").click();
+$("jsonFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value=""; if (!f) return;
+  $("dlgSet").close();
+  try{
+    const {cats} = JSON.parse(await f.text());
+    if (!validCats(cats)) throw 0;
+    const before = JSON.stringify(S);
+    S.cats = cats; save(); render(); toast("Attribute geladen",before);
+  }catch{ toast("Das ist keine gültige Sicherungsdatei."); }
+};
+
+/* ---------- Export ---------- */
+function download(blob,name){
+  const a = h("a",{href:URL.createObjectURL(blob),download:name});
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+const CRC = Uint32Array.from({length:256},(_,n)=>{ for(let k=0;k<8;k++) n = n&1 ? 0xEDB88320^(n>>>1) : n>>>1; return n; });
+function crc32(b){ let c=~0; for (let i=0;i<b.length;i++) c = CRC[(c^b[i])&255]^(c>>>8); return ~c>>>0; }
+function zip(files){                                   // ohne Kompression, PDFs sind schon komprimiert
+  const parts=[], central=[]; let off=0;
+  const d = new Date(), time = d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1,
+        date = (d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate();
+  for (const f of files){
+    const name = new TextEncoder().encode(f.name), crc = crc32(f.data), len = f.data.length;
+    const common = v => { v.setUint16(0,20,true); v.setUint16(2,0x0800,true); v.setUint16(4,0,true);
+      v.setUint16(6,time,true); v.setUint16(8,date,true); v.setUint32(10,crc,true);
+      v.setUint32(14,len,true); v.setUint32(18,len,true); v.setUint16(22,name.length,true); };
+    const l = new DataView(new ArrayBuffer(30)); l.setUint32(0,0x04034b50,true); common(new DataView(l.buffer,4));
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true);
+    common(new DataView(c.buffer,6)); c.setUint32(42,off,true);
+    parts.push(l.buffer,name,f.data); central.push(c.buffer,name); off += 30+name.length+len;
+  }
+  const size = files.reduce((s,f)=>s+46+new TextEncoder().encode(f.name).length,0);
+  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true);
+  e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,size,true); e.setUint32(16,off,true);
+  return new Blob([...parts,...central,e.buffer],{type:"application/zip"});
+}
+const safeName = s => s.replace(/[\\/:*?"<>|\x00-\x1f]/g,"-").replace(/\s+/g," ").replace(/^[. ]+|[. ]+$/g,"").slice(0,120) || "Ohne Titel";
+const csvVal = s => s.replace(/;/g,",").replace(/\|/g,"/").replace(/"/g,"'").replace(/\s+/g," ").trim();
+const stamp = () => { const d=new Date(), p=x=>String(x).padStart(2,"0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
+const range = it => Array.from({length:it.to-it.from+1},(_,i)=>it.from-1+i);
+
+const pieceName = it => safeName([it.title, ...S.cats.filter(c=>S.nameCats.includes(c.id))
+  .map(c=>(it.tags[c.id]||[]).join(", "))].filter(Boolean).join(" - "));
+const key = s => s.normalize("NFC").toLowerCase();
+function unique(base, ext, used){
+  let n = base+ext, k = 2;
+  while (used.has(key(n))) n = `${base} (${k++})${ext}`;
+  used.add(key(n)); return n;
+}
+const extOf = n => n.match(/\.[^.]+$/)?.[0] || "";
+// Warum eine Originaldatei nicht umbenannt wird, sonst null
+function keepReason(it){
+  if (!it.dirId) return "nicht über „Ordner öffnen“ geladen";
+  if (S.items.filter(i=>i.fileId===it.fileId).length>1) return "enthält mehrere Stücke";
+  if (!it.done) return "noch nicht fertig";
+  const ext = extOf(it.name), now = it.name.slice(0,it.name.length-ext.length), want = key(pieceName(it));
+  if (key(now)===want || key(now.replace(/ \(\d+\)$/,""))===want) return "heißt schon so";
+  return null;
+}
+
+const mode = () => document.querySelector("[name=exp]:checked").value;
+function csvFields(){ return [...new Set(S.cats.map(c=>c.field))]; }
+function csvVals(it,f){ return [...new Set(S.cats.filter(c=>c.field===f).flatMap(c=>it.tags[c.id]||[]).map(csvVal))]; }
+function singleNames(){
+  const used = new Set(), folder = S.cats.find(c=>c.field==="collections");
+  return S.items.map(it => {                          // MobileSheets braucht eindeutige Namen
+    const dir = folder && it.tags[folder.id]?.[0];
+    return (dir?safeName(dir)+"/":"")+unique(pieceName(it),".pdf",used);
+  });
+}
+function renderExport(){
+  const m = mode(), n = S.items.length, go = $("expGo");
+  const todo = S.items.filter(i=>!keepReason(i)).length;
+  $("expNames").hidden = m==="csv";
+  $("expNames").lastElementChild.replaceChildren(...S.cats.map(c=>h("label",{},
+    h("input",{type:"checkbox",checked:S.nameCats.includes(c.id),onchange:e=>{
+      S.nameCats = S.nameCats.filter(x=>x!==c.id); if (e.target.checked) S.nameCats.push(c.id);
+      save(); renderExport(); }}), " "+c.name)));
+  let lines;
+  if (m==="rename"){
+    const used = new Set(S.items.filter(i=>i.dirId).map(i=>key(i.name)));
+    lines = S.items.map(it => { const why = keepReason(it);
+      return why ? `${it.name}: bleibt (${why})` : `${it.name} → ${unique(pieceName(it),extOf(it.name),used)}`; });
+    go.textContent = `${todo} ${todo===1?"Datei":"Dateien"} jetzt umbenennen`;
+  }else if (m==="single"){
+    lines = singleNames(); go.textContent = `${n} ${n===1?"PDF":"PDFs"} herunterladen`;
+  }else{
+    lines = S.items.map(it=>[it.title||"Ohne Titel",...csvFields().flatMap(f=>csvVals(it,f))].join(" · "));
+    go.textContent = "Paket herunterladen";
+  }
+  go.disabled = m==="rename" && !todo;
+  $("expPrevHead").textContent = m==="csv" ? "Das bekommt MobileSheets:" : "So heißen die Dateien danach:";
+  $("expPreview").replaceChildren(...lines.map(t=>h("p",{},t)));
+}
+const HELP = {
+  rename:"Die alten Dateinamen lassen sich danach nicht automatisch wiederherstellen.",
+  single:"Du bekommst eine ZIP-Datei. Entpacke sie und nimm in MobileSheets „Batch Import“.",
+  csv:"Du bekommst eine ZIP-Datei. Entpacke sie und nimm in MobileSheets Import, dann „CSV or PDF Bookmarks“. PDF und CSV müssen im selben Ordner liegen."
+};
+document.querySelectorAll("[name=exp]").forEach(x=>x.onchange=()=>{ $("expState").textContent = HELP[mode()]; renderExport(); });
+$("btnExport").onclick = () => {
+  const open = S.items.filter(i=>!i.done).length, has = S.items.some(i=>i.dirId);
+  $("expHead").textContent = `${S.items.length} ${S.items.length===1?"Stück":"Stücke"} exportieren` + (open?` (${open} noch nicht fertig)`:"");
+  const ren = document.querySelector("[name=exp][value=rename]");
+  ren.disabled = !has;
+  $("renameHint").textContent = has ? "" : canDir
+    ? "Dafür musst du die Scans über „Ordner öffnen“ laden."
+    : "Dieser Browser erlaubt das nicht. Es geht in Chrome oder Edge am PC.";
+  document.querySelector(`[name=exp][value=${has?"rename":"single"}]`).checked = true;
+  $("expState").textContent = HELP[mode()];
+  renderExport(); $("dlgExport").showModal();
+};
+
+async function renameFiles(){
+  const dirs = new Map(), errors = []; let ok = 0;
+  for (const it of S.items.filter(i=>!keepReason(i))){
+    $("expState").textContent = `Benenne um: ${it.name} …`;
+    try{
+      let d = dirs.get(it.dirId);
+      if (!d){
+        const dir = await getFile(it.dirId);
+        if (dir.requestPermission && await dir.requestPermission({mode:"readwrite"})!=="granted") throw new Error("Zugriff auf den Ordner nicht erlaubt");
+        const names = new Set(); for await (const n of dir.keys()) names.add(key(n));
+        dirs.set(it.dirId, d = {dir,names});
+      }
+      const old = await d.dir.getFileHandle(it.name), file = await old.getFile();
+      const name = unique(pieceName(it),extOf(it.name),d.names);
+      const neu = await d.dir.getFileHandle(name,{create:true});
+      if (await neu.isSameEntry(old)) throw new Error("Name ist schon vergeben");
+      // Erst vollständig kopieren und prüfen, dann das Original löschen
+      try{
+        const w = await neu.createWritable(); await w.write(file); await w.close();
+        if ((await neu.getFile()).size!==file.size) throw new Error("Kopie unvollständig");
+      }catch(e){ await d.dir.removeEntry(name).catch(()=>{}); throw e; }
+      await d.dir.removeEntry(it.name);
+      d.names.delete(key(it.name)); it.name = name; ok++; save();
+    }catch(e){ console.error(e); errors.push(`${it.name} (${e.name==="NotFoundError"?"Datei nicht gefunden":e.message})`); }
+  }
+  render();
+  return `${ok} ${ok===1?"Datei":"Dateien"} umbenannt.` + (errors.length?` Nicht umbenannt: ${errors.join(", ")}`:"");
+}
+async function makeZip(m){
+  const {PDFDocument} = await pdflib();
+  let lastId, last;
+  const copy = async (out,it,i) => {
+    $("expState").textContent = `Verarbeite Stück ${i+1} von ${S.items.length} …`;
+    if (it.fileId!==lastId){ last = await PDFDocument.load(await getFile(it.fileId)); lastId = it.fileId; }
+    (await out.copyPages(last,range(it))).forEach(x=>out.addPage(x));
+  };
+  const files = []; let base;
+  if (m==="csv"){
+    base = "Noten_"+stamp();
+    const out = await PDFDocument.create(), fields = csvFields();
+    const lines = [["title","pages",...fields].join(";")]; let p = 1;
+    for (const [i,it] of S.items.entries()){
+      await copy(out,it,i);
+      const n = it.to-it.from+1;
+      lines.push([csvVal(it.title)||"Ohne Titel", n===1?`${p}`:`${p}-${p+n-1}`, ...fields.map(f=>csvVals(it,f).join("|"))].join(";"));
+      p += n;
+    }
+    files.push({name:base+".pdf",data:await out.save()},{name:base+".csv",data:new TextEncoder().encode(lines.join("\r\n")+"\r\n")});
+  }else{
+    base = "Noten_einzeln_"+stamp();
+    const names = singleNames();
+    for (const [i,it] of S.items.entries()){
+      const out = await PDFDocument.create();
+      await copy(out,it,i); out.setTitle(it.title);
+      files.push({name:names[i],data:await out.save()});
+    }
+  }
+  download(zip(files),base+".zip");
+  return `${base}.zip wurde erstellt. Prüfe den Import, bevor du die Scans aus der Liste entfernst.`;
+}
+$("expGo").onclick = async () => {
+  const m = mode(), ctl = [...$("dlgExport").querySelectorAll("button,input")], was = ctl.map(b=>b.disabled);
+  ctl.forEach(b=>b.disabled=true); $("toast").hidden = true;
+  let msg;
+  try{ msg = m==="rename" ? await renameFiles() : await makeZip(m); }
+  catch(e){ console.error(e); msg = "Export fehlgeschlagen: "+(/encrypt/i.test(e.message)?"Eine PDF ist passwortgeschützt.":e.message); }
+  ctl.forEach((b,i)=>b.disabled=was[i]);
+  renderExport(); $("expState").textContent = msg;
+};
+$("dlgExport").oncancel = e => { if ($("expGo").disabled && $("expClear").disabled) e.preventDefault(); };
+$("expClear").onclick = async () => {
+  if (!confirm(`Alle ${S.items.length} Stücke aus dem Browser entfernen? Das lässt sich nicht rückgängig machen. Deine Originaldateien und Attribute bleiben erhalten.`)) return;
+  S.items = []; S.cur = null; save(); await cleanFiles(); $("dlgExport").close(); render();
+};
+
+/* ---------- Start ---------- */
+let rz; addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(preview,250); });
+cleanFiles().catch(()=>{}).finally(()=>{ render(); preview(); });
+</script>
+</body>
+</html>
